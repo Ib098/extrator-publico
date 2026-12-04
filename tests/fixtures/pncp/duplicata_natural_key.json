@@ -1,0 +1,33 @@
+{
+  "data": [
+    {
+      "numeroControlePNCP": "ED-2026-0036",
+      "objetoCompra": "Primeiro edital duplicado",
+      "orgaoEntidade": {
+        "razaoSocial": "Ministério da Fazenda"
+      },
+      "modalidadeNome": "Pregão Eletrônico",
+      "dataPublicacaoPncp": "20260415",
+      "valorTotalEstimado": 100000.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0036"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0036",
+      "objetoCompra": "Segundo edital duplicado",
+      "orgaoEntidade": {
+        "razaoSocial": "Ministério da Fazenda"
+      },
+      "modalidadeNome": "Concorrência",
+      "dataPublicacaoPncp": "20260415",
+      "valorTotalEstimado": 120000.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0036"
+    }
+  ],
+  "paginacao": {
+    "numeroPagina": 1,
+    "totalPaginas": 1,
+    "paginasRestantes": 0
+  }
+}

@@ -1,172 +1,335 @@
-# docs/03-PLANO-TAREFAS.md — Divisão de tarefas de Engenharia
+# docs/03-PLANO-TAREFAS.md — Divisão de Tarefas de Engenharia (Atualizado Fase 2)
 
-**Projeto:** extrator-publico — Fase 2 (arquitetura) → Fase 3 (codificação)
-**Base:** `docs/01-PRD.md`, `docs/02-ARQUITETURA.md`, `docs/schema.sql`
+**Projeto:** extrator-publico — Fase 2 (adaptador PNCP + ajustes AppSec) → Fase 3 (codificação)
+**Base:** `docs/01-PRD.md`, `docs/02-ARQUITETURA.md`, `docs/schema.sql`, `docs/05-PNCP-ADAPTER-SPEC.md`
 **Regra de liberação:** nenhuma tarefa abaixo inicia antes do aceite do usuário sobre a Fase 2.
 
 ---
 
-## 1. Como a fila está dividida
+## 1. Como a Fila Está Dividida
 
-| Senioridade | Recebe | Não recebe |
+| Senioridade | Recebe | Não Recebe |
 |---|---|---|
-| **Júnior** | tarefas mecânicas, com contrato fechado e teste pronto: bootstrap, config, logging, CLI/init-db, mock server e fixtures, documentação operacional, testes unitários dos próprios módulos | transações, hash canônico, upsert, gate, remoção, migrações |
-| **Pleno** | núcleo de dados e regras: modelos Pydantic, hash canônico, camada SQLite, adaptador, pipeline, gate, remoção, E2E | — |
+| **Júnior** | tarefas mecânicas, com contrato fechado e teste pronto: fixtures, mock server, documentação operacional, testes unitários dos próprios módulos, ajustes pontuais de config/segurança | transações, hash canônico, upsert, gate, remoção, migrações, adaptador PNCP (lógica de HTTP/parsing) |
+| **Pleno** | núcleo de dados e regras: adaptador PNCP (HTTP, retry, parsing, mapeamento), pipeline, gate, remoção, E2E, revisão final | — |
 
 Toda tarefa de Júnior tem: arquivo exato, assinatura de função, exemplo de entrada/saída e teste que deve passar. Dúvida de contrato → parar e perguntar ao Tech Lead, não inventar.
 
 ---
 
-## 2. Ondas de execução
+## 2. Ondas de Execução (Fase 2)
 
 ```mermaid
 gantt
-    title Ondas (dias úteis, 1 Pleno + 1 Júnior)
+    title Ondas Fase 2 (dias úteis, 1 Pleno + 1 Júnior)
     dateFormat  YYYY-MM-DD
     axisFormat  %d/%m
-    section Onda 1
-    T-01 Bootstrap            :t1, 2026-12-07, 1d
-    T-02 Config               :t2, after t1, 1d
-    T-03 Logging JSON         :t3, after t1, 1d
-    T-05 Modelos + hash       :t5, after t1, 2d
-    T-08 Mock server          :t8, after t1, 2d
-    section Onda 2
-    T-04 CLI + init-db        :t4, after t2 t3, 1d
-    T-06 Camada SQLite        :t6, after t5, 2d
-    T-07 Adaptador mock       :t7, after t8, 2d
-    T-10 Gate (puro)          :t10, after t5, 1d
-    section Onda 3
-    T-09 Pipeline + upsert    :t9, after t6 t7, 2d
-    T-11 Remoção + histórico  :t11, after t6 t10, 1d
-    section Onda 4
-    T-12 Testes unitários     :t12, after t4 t7, 1d
-    T-13 E2E CA-01..CA-07     :t13, after t9 t11, 2d
-    T-14 Operação + README    :t14, after t13, 1d
-    T-15 Verify + revisão     :t15, after t13, 1d
+    section Onda 1 - Preparação
+    T-16 Fixtures PNCP         :t16, 2026-12-09, 1d
+    T-17 Ajuste AppSec verify  :t17, after t16, 1d
+    T-18 Ajuste AppSec mock    :t18, after t16, 1d
+    section Onda 2 - Adaptador PNCP
+    T-19 PNCPAdapter (Pleno)   :t19, after t16, 3d
+    T-20 Registry + Config     :t20, after t19, 1d
+    section Onda 3 - Testes
+    T-21 Testes Unit/Int PNCP  :t21, after t19, 2d
+    T-22 Testes E2E PNCP       :t22, after t21, 1d
+    section Onda 4 - Doc
+    T-23 README + Doc PNCP     :t23, after t22, 1d
 ```
 
-Caminho crítico: T-01 → T-05 → T-06 → T-09 → T-13 → T-14. Júnior pode trabalhar em T-08 em paralelo desde o dia 1.
+Caminho crítico: T-16 → T-19 → T-21 → T-22 → T-23. Júnior trabalha em T-17/T-18/T-23 em paralelo.
 
 ---
 
-## 3. Tarefas
+## 3. Tarefas da Fase 2
 
-### T-01 — Bootstrap do repositório e dependências fixas
-**Júnior · 1 dia · sem dependências**
-Criar a árvore da §3 da arquitetura, `pyproject.toml`, `requirements.txt` (`pydantic==2.9.2`, `requests==2.32.3`, `beautifulsoup4==4.12.3`), `requirements-dev.txt` (`pytest==8.3.3`, `pytest-cov==5.0.0`), `.python-version` (`3.12.3`), `.gitignore` (`data/`, `logs/`, `__pycache__/`, `.pytest_cache/`, `*.db*`), `README.md` esqueleto e `src/extrator/__init__.py` com `__version__ = "0.1.0"`.
-**Pronto quando:** `python -m compileall src` passa e `pip install -r requirements-dev.txt` instala as versões exatas.
+### T-16 — Fixtures de Teste PNCP (Gravação Offline)
+**Júnior · 1 dia · Depende: especificação aprovada**
 
-### T-02 — Configuração tipada e `config_hash`
-**Júnior · 1 dia · T-01**
-`config.py`: carregar TOML com `tomllib`, validar faixas (timeout > 0, `max_retries` 0–2, `min_items_for_removal ≥ 1`), expor dataclasses `AppConfig`, `DatabaseConfig`, `ExtractorConfig`, `LoggingConfig`, `AdapterConfig`; erro `ConfigError` com caminho e chave inválida; `config_hash()` com a serialização canônica da §5.2 da arquitetura. Criar `config/settings.toml` exatamente como a §10.3.
-**Pronto quando:** testes cobrem TOML válido, chave ausente, tipo errado e hash estável entre execuções.
+Gravar respostas reais (ou mockadas fielmente) da API PNCP em `tests/fixtures/pncp/` para testes **sem internet**.
 
-### T-03 — Logging estruturado JSON
-**Júnior · 1 dia · T-01**
-`logging_setup.py`: `JsonFormatter` (UTF-8, `ts` UTC com ms, `level`, `event`, `run_id`, `source_id`, extras), `setup_logging(cfg)`, `RotatingFileHandler` + stdout. Catálogo de eventos em constante `EVENTS`. Nunca serializar HTML bruto; truncar payload em 2 KB.
-**Pronto quando:** cada linha de `logs/extrator.jsonl` é `json.loads` válido e contém `ts`/`event`.
+**Arquivos a criar:**
+```
+tests/fixtures/pncp/
+├── page_1_success.json       # 50 itens, temProxima=true, totalPaginas=3
+├── page_2_success.json       # 50 itens, temProxima=true
+├── page_3_last.json          # 12 itens, temProxima=false, totalPaginas=3
+├── page_empty.json           # data=[], temProxima=false
+├── error_429_rate_limit.json # HTTP 429 com Retry-After
+├── error_500_server.json     # HTTP 500
+├── error_400_bad_request.json# HTTP 400
+├── malformed_json.json       # JSON inválido
+├── modalidades_variadas.json # itens com todas modalidades
+├── valores_e_datas.json      # casos de borda: valor null, data null, URLs relativas
+└── duplicata_natural_key.json# dois itens com mesmo numeroControlePNCP
+```
 
-### T-04 — CLI, exit codes e `init-db`
-**Júnior · 1 dia · T-02, T-03**
-`cli.py` + `__main__.py` com `argparse` e subcomandos `init-db`, `run`, `mock`, `verify`. `init-db` aplica `src/extrator/migrations/0001_init.sql` e imprime `{"db": "...", "schema_version": 1}`. Mapear exceções para exit codes 2/3/4/5 conforme §10.2. `run` e `verify` podem entrar como stub que levanta `NotImplementedError` nesta tarefa.
-**Pronto quando:** `init-db` cria banco com `PRAGMA journal_mode=wal`; argumento inválido retorna 2.
+**Conteúdo de cada fixture:** JSON idêntico à resposta da API (estrutura da §2.1 da spec).
+**Validação:** `python -m pytest tests/unit/test_pncp_fixtures.py -q` (teste que só carrega e valida schema dos fixtures).
 
-### T-05 — Modelo Pydantic, normalização e hash canônico
-**Pleno · 2 dias · T-01**
-`models.py`: `EditalRecord` da §11, normalização (NFC, espaços, datas ISO, URL absoluta), conversão de moeda `R$ 1.234,56` → `123456` em função separada do adaptador (`parse_brl_cents`). `canonical.py`: `canonical_payload(record) -> dict`, `content_hash(record) -> str` exatamente como a §5.2.
-**Testes obrigatórios:** reordenar chaves não muda hash; espaço extra não muda hash; mudar `titulo` muda hash; dois registros de fontes diferentes com mesmo conteúdo têm hash igual; campo extra é rejeitado; `natural_key` inválida é rejeitada.
-**Pronto quando:** 100% dos testes de `test_canonical.py` e `test_models.py` passam.
-
-### T-06 — Camada SQLite, migração e transações
-**Pleno · 2 dias · T-05**
-`db.py`: `connect(path)` com `foreign_keys=ON`, `synchronous=NORMAL`, `busy_timeout` da config, `journal_mode=WAL` verificado; `apply_migrations()`; context manager `transaction(immediate=True)`; `acquire_lock(data/.lock)` com `fcntl.flock`; recuperação de runs `running` → `aborted` (`process_interrupted`). Copiar `docs/schema.sql` para `migrations/0001_init.sql` sem alterações.
-**Pronto quando:** banco novo sobe com `schema_version=1`; dois processos não pegam o lock; rollback em exceção não deixa escrita parcial.
-
-### T-07 — Adaptador base + `MockPortalAdapter`
-**Pleno · 2 dias · T-08**
-`adapters/base.py` (Protocol `Adapter`, `PageResult`, erros) e `adapters/mock_portal.py`: `requests.Session` com timeout, até 3 tentativas em timeout/5xx/conexão (backoff 0,5 s e 1 s, sem retry em 4xx), parsing por `data-field`/`data-natural-key`, `rel=next`, `data-total-pages`; tradução de modalidade e `parse_brl_cents`; URL relativa → absoluta. `adapters/__init__.py` com registry.
-**Pronto quando:** integração contra o mock extrai 12 itens em 2 páginas; página vazia finaliza; `fail=500` esgota retries e levanta `SourceUnavailableError`; `fail=malformed` levanta `ParseError`.
-
-### T-08 — Servidor mock, fixtures e contrato HTTP
-**Júnior · 2 dias · T-01**
-`mock_server/app.py` com `http.server.ThreadingHTTPServer` em `127.0.0.1`, rotas e códigos da §9, datasets `v1..v4.json` (v2: 1 incluído, 1 alterado, 1 removido; v3: 1 inválido; v4: página com falha), `POST /__admin/dataset`, `?fail=500` e `?fail=malformed`. HTML exatamente com os atributos `data-*` da §9.
-**Pronto quando:** `tests/integration/test_mock_server.py` valida 200/400/404/500 e o HTML obrigatório; servidor sobe em porta efêmera nos testes.
-
-### T-09 — Pipeline de ingestão e persistência incremental
-**Pleno · 2 dias · T-05, T-06, T-07**
-`engine/ingest.py` + `engine/persistence.py` + `engine/pipeline.py`: fase A página a página com commit, dedupe em memória por `natural_key`, decisão da §5.3 (insert/update/restore/unchanged), histórico com `changed_fields`, atualização de `last_seen_*`, contadores em `run`/`run_page`, rejeições em `extraction_error`, log de cada item. Sem varredura de remoções nesta tarefa.
-**Pronto quando:** v1→v2 mantém o mesmo `id` para o registro alterado, `row_version=2`, histórico `update`, nenhum `remove`; reexecutar v1 sem mudanças não altera hash nem cria histórico.
-
-### T-10 — Avaliador do gate de remoções
-**Pleno · 1 dia · T-05**
-`engine/gate.py`: `evaluate_gate(...) -> GateDecision` puro, condições G1–G9 da §6.2, motivos determinísticos e ordenados, `removal_max_ratio` opcional. Sem banco, sem rede.
-**Testes obrigatórios:** cada condição isolada fecha o gate com o motivo correto; todas verdadeiras abre; lote vazio fecha; razão de removidos acima do limite fecha.
-**Pronto quando:** tabela-verdade completa coberta em `test_gate.py`.
-
-### T-11 — Remoção transacional, soft delete e restauração
-**Pleno · 1 dia · T-06, T-10**
-`engine/removal.py`: executar somente com `GateDecision.ok`; `BEGIN IMMEDIATE`, seleção por `last_seen_run_id <> run`, updates de soft delete, um `edital_history('remove')` por registro com snapshot, atualização de `run` (`removal_gate_ok`, `removal_gate_reason`, `removal_scan_executed`, `items_removed`); gate fechado grava decisão e loga `removal_scan_skipped`. Restauração no reaparecimento fica coberta pela T-09.
-**Pronto quando:** gate fechado não altera nenhum `status`; gate aberto marca exatamente os ausentes; falha no meio faz rollback total; nenhum `DELETE` é emitido.
-
-### T-12 — Testes unitários de apoio
-**Júnior · 1 dia · T-04, T-07**
-Completar `tests/unit/test_config.py`, `test_logging.py` e `tests/integration/test_adapter_mock.py`; fixtures compartilhadas em `conftest.py` (banco temporário, servidor em porta efêmera, dataset). Não testar regra de negócio (é do Pleno).
-**Pronto quando:** `pytest tests/unit tests/integration -q` verde e sem dependência de `data/`.
-
-### T-13 — Testes de aceite CA-01..CA-07 e diretrizes
-**Pleno · 2 dias · T-08, T-09, T-11**
-`tests/e2e/test_acceptance.py` cobrindo a matriz da §13 da arquitetura, incluindo: identidade vs. conteúdo, circuit breaker nos três modos de falha, soft delete, histórico append-only, DELETE bloqueado, `PRAGMA journal_mode`, log JSON, registry com um adaptador. Cada teste usa `tmp_path` e mock próprio.
-**Pronto quando:** todos os CA passam de forma repetível (2 execuções seguidas sem estado residual).
-
-### T-14 — Operação local e agendamento
-**Júnior · 1 dia · T-13**
-`README.md` final: instalação, `init-db`, subir mock, rodar, interpretar exit codes, localizar logs e banco, exemplo de cron (`*/30 * * * * cd ... && .venv/bin/python -m extrator run ...`) e de `systemd` timer, backup do `.db` com WAL (usar `sqlite3 .backup`). Script `scripts/run_local.sh` com `set -euo pipefail`.
-**Pronto quando:** alguém segue o README em VM limpa e chega a uma execução completa com exit 0.
-
-### T-15 — `verify`, observabilidade e revisão final
-**Pleno · 1 dia · T-13**
-`verify` (contagens, `PRAGMA integrity_check`, históricos órfãos, runs presas), resumo JSON do `run` em stdout, conferência dos campos de log. Revisão de aderência RF-01..RF-10 e das três diretrizes; abrir itens para QA/AppSec.
-**Pronto quando:** checklist da §14 da arquitetura assinado e `verify` retorna `ok: true` no banco de aceite.
+**Pronto quando:** fixtures cobrem todos os cenários da §13 da spec; testes de carregamento passam.
 
 ---
 
-## 4. Resumo da fila
+### T-17 — Ajuste AppSec: `PRAGMA trusted_schema = OFF` no `verify_db`
+**Júnior · 1 dia · Depende: T-16 (pode iniciar em paralelo)**
+
+**Arquivo:** `src/extrator/cli.py:360-366` (função `verify_db`)
+
+**Mudança:** Adicionar `connection.execute("PRAGMA trusted_schema = OFF")` logo após `PRAGMA query_only = ON`.
+
+**Antes:**
+```python
+connection.execute("PRAGMA query_only = ON")
+connection.execute("PRAGMA foreign_keys = ON")
+connection.execute("PRAGMA busy_timeout = 5000")
+```
+
+**Depois:**
+```python
+connection.execute("PRAGMA query_only = ON")
+connection.execute("PRAGMA trusted_schema = OFF")
+connection.execute("PRAGMA foreign_keys = ON")
+connection.execute("PRAGMA busy_timeout = 5000")
+```
+
+**Teste:** `tests/unit/test_cli.py` — verificar que `verify_db` abre conexão com o pragma (pode mockar `sqlite3.connect`).
+
+**Pronto quando:** `pytest tests/unit/test_cli.py -q` verde; recomendação AppSec atendida.
+
+---
+
+### T-18 — Ajuste AppSec: Teto de `Content-Length` no `mock_server`
+**Júnior · 1 dia · Depende: T-16 (pode iniciar em paralelo)**
+
+**Arquivo:** `src/extrator/mock_server/app.py:212-214` (método `do_POST`)
+
+**Mudança:** Limitar `Content-Length` a **64 KB (65536 bytes)** no endpoint `POST /__admin/dataset`. Retornar `413 Payload Too Large` se excedido.
+
+**Implementação:**
+```python
+MAX_CONTENT_LENGTH = 65536  # 64 KB
+
+def do_POST(self):
+    if self.path != "/__admin/dataset":
+        self.send_error(404)
+        return
+    content_length = int(self.headers.get("Content-Length", 0))
+    if content_length > MAX_CONTENT_LENGTH:
+        self.send_error(413, "Payload Too Large")
+        return
+    # ... resto do código existente
+```
+
+**Teste:** `tests/integration/test_mock_server.py` — POST com body > 64 KB retorna 413.
+
+**Pronto quando:** `pytest tests/integration/test_mock_server.py -q` verde; recomendação AppSec atendida.
+
+---
+
+### T-19 — Implementação do `PNCPAdapter` (Núcleo)
+**Pleno · 3 dias · Depende: T-16 (fixtures prontas)**
+
+**Arquivo novo:** `src/extrator/adapters/pncp.py`
+
+**Requisitos (conforme `docs/05-PNCP-ADAPTER-SPEC.md`):**
+1. Implementa `Adapter` Protocol (`source_id`, `fetch_page`, `first_page`)
+2. HTTP com `requests.Session`, timeout 30s, até 3 tentativas (backoff 0.5s/1s/2s)
+3. Retry em: timeout, connection error, HTTP 5xx, HTTP 429 (respeitar `Retry-After`)
+4. **Não** retry em HTTP 4xx
+5. Rate limiting: 1 req/s (token bucket ou `time.sleep(1.0)` entre páginas)
+6. Headers: `User-Agent` identificável, `Accept: application/json`, `Accept-Encoding: gzip`
+7. Parsing JSON da resposta → lista de dicts crus (campos da §3 da spec)
+8. Tradução de `modalidadeNome` → enum `Modalidade` (NFC + upper + collapse)
+9. Conversão `valorTotalEstimado` (float) → `valor_estimado_cents` (int, centavos)
+10. Datas ISO → `date` (parte da data apenas)
+11. URLs → absolutas sem fragmento (`urldefrag`)
+12. Paginação: `pagina` + `tamanhoPagina`; `has_next = paginacao.temProxima`; `total_pages = paginacao.totalPaginas`
+13. Filtros configuráveis: `dataInicial`, `dataFinal`, `uf`, `codigoModalidade`, `orgaoEntidade`
+14. Erros: `SourceUnavailableError` (rede/HTTP 5xx/429 esgotado), `ParseError` (JSON inválido/estrutura inesperada)
+
+**Assinatura do construtor:**
+```python
+def __init__(
+    self,
+    *,
+    source_id: str = "pncp",
+    base_url: str = "https://pncp.gov.br/api/consulta/v1",
+    timeout_s: float = 30.0,
+    max_retries: int = 2,
+    retry_backoff_s: float = 0.5,
+    rate_limit_rps: float = 1.0,
+    default_page_size: int = 50,
+    default_data_inicial: str | None = None,
+    default_data_final: str | None = None,
+    default_uf: str = "",
+    default_modalidade: str = "",
+    default_orgao_entidade: str = "",
+    session: requests.Session | None = None,
+) -> None:
+```
+
+**Método `fetch_page(page_number, extra_params=None)`:**
+- `extra_params` permite injetar `dataInicial`, `dataFinal`, etc. por página (para testes)
+- Constrói URL: `{base_url}/contratacoes/publicacao`
+- Parâmetros base: `pagina`, `tamanhoPagina` + filtros default + `extra_params`
+
+**Pronto quando:**
+- `pytest tests/integration/test_adapter_pncp.py -q` verde (usando fixtures T-16)
+- Extrai todas as páginas de um dataset mockado
+- Retry/backoff/rate-limit funcionam nos testes
+- Mapeamento de campos produz dicts compatíveis com `EditalRecord`
+
+---
+
+### T-20 — Registro no Registry + Configuração `settings.toml`
+**Pleno · 1 dia · Depende: T-19**
+
+**Arquivos:**
+1. `src/extrator/adapters/__init__.py` — adicionar `PNCPAdapter` ao `ADAPTERS`
+2. `config/settings.toml` — adicionar seção `[adapters.pncp]`
+
+**`__init__.py`:**
+```python
+from .pncp import PNCPAdapter
+# ...
+ADAPTERS: dict[str, type[MockPortalAdapter | PNCPAdapter]] = {
+    "mock-portal": MockPortalAdapter,
+    "pncp": PNCPAdapter,
+}
+```
+
+**`settings.toml` (adicionar ao final):**
+```toml
+[adapters.pncp]
+source_id = "pncp"
+base_url = "https://pncp.gov.br/api/consulta/v1"
+rate_limit_rps = 1.0
+rate_limit_burst = 3
+default_page_size = 50
+default_data_inicial = "2023-01-01"
+default_data_final = ""          # vazio = hoje (resolvido no CLI)
+default_uf = ""
+default_modalidade = ""
+default_orgao_entidade = ""
+```
+
+**Pronto quando:** `get_adapter("pncp", ...)` instancia corretamente; CLI aceita `--source pncp`.
+
+---
+
+### T-21 — Testes Unitários/Integração do Adaptador PNCP
+**Júnior · 2 dias · Depende: T-19**
+
+**Arquivos:**
+- `tests/unit/test_adapter_pncp.py` (unitários: parsing, mapeamento, tradução modalidade, conversão valor/data)
+- `tests/integration/test_adapter_pncp.py` (integração: HTTP mockado com fixtures, paginação, retry, rate limit)
+
+**Cobertura obrigatória (conforme §13 da spec):**
+1. Paginação completa (múltiplas páginas → `has_next=False`)
+2. Página vazia finaliza corretamente
+3. Rate limit (429) → retry → sucesso
+4. Erro 5xx → retry → sucesso
+5. Erro 4xx → falha imediata (`SourceUnavailableError`)
+6. Timeout → retry → sucesso
+7. Parsing de modalidades diversas → enum correto
+8. Valores monetários → centavos inteiros
+9. Datas ISO → `date` objects
+10. URL relativa/absoluta → absoluta sem fragmento
+11. Registro duplicado na mesma página → `DUP_NATURAL_KEY` (detectado no motor)
+12. Registro com campo obrigatório ausente → `MISSING_NATURAL_KEY` / `SCHEMA_INVALID`
+
+**Padrão de teste:** Usar `responses` ou `requests-mock` para interceptar `requests.Session.get` e retornar fixtures de `tests/fixtures/pncp/`. **Zero acesso à internet.**
+
+**Pronto quando:** `pytest tests/unit/test_adapter_pncp.py tests/integration/test_adapter_pncp.py -q` verde (2 execuções seguidas).
+
+---
+
+### T-22 — Testes E2E com Adaptador PNCP (Mockado)
+**Pleno · 1 dia · Depende: T-21**
+
+**Arquivo:** `tests/e2e/test_pncp_acceptance.py`
+
+**Cenários:**
+1. **Run completa v1:** 3 páginas mockadas → 112 itens válidos → `exit 0`, `inserted=112`, `gate_ok=true`, `removed=0`
+2. **Run v2 (alteração):** 1 item alterado (valor/título) → `updated=1`, `row_version=2`, histórico `update`
+3. **Run v3 (remoção):** 5 itens ausentes → gate aberto → `removed=5`, histórico `remove`
+4. **Run com rejeição:** 1 item inválido (modalidade desconhecida) → `rejected=1`, `exit 3`, gate fechado, zero remoções
+5. **Run com falha HTTP:** página 2 retorna 500 → retries esgotados → `exit 4`, gate fechado
+
+**Setup:** Cada teste usa `tmp_path` para banco, `responses` para mockar HTTP do PNCP, fixtures de T-16.
+
+**Pronto quando:** 5 testes E2E passam; `pytest tests/e2e/test_pncp_acceptance.py -q` verde (2 execuções).
+
+---
+
+### T-23 — Atualização do `README.md` com Instruções PNCP
+**Júnior · 1 dia · Depende: T-22 (pode iniciar em paralelo após T-20)**
+
+**Seções a adicionar/atualizar no `README.md`:**
+
+1. **Novo adaptador `pncp`** — visão geral, fonte de dados, características
+2. **Configuração** — seção `[adapters.pncp]` do `settings.toml` explicada
+3. **Execução:**
+   ```bash
+   # Primeira execução (carga histórica)
+   python -m extrator run --source pncp --db data/extrator.db \
+     --config config/settings.toml
+   
+   # Execuções incrementais (janela de datas via config)
+   ```
+4. **Filtros úteis** — como usar `uf`, `modalidade`, `orgao_entidade`
+5. **Rate limiting** — explicação do 1 req/s, como ajustar se necessário
+6. **Troubleshooting PNCP** — 429, 5xx, timeout, dados ausentes
+7. **Exemplo de agendamento (cron):**
+   ```cron
+   # Diário às 06:00 - extrai publicações do dia anterior
+   0 6 * * * cd /path/extrator-publico && .venv/bin/python -m extrator run \
+     --source pncp --db data/extrator.db --config config/settings.toml \
+     >> logs/cron.log 2>&1
+   ```
+
+**Pronto quando:** `README.md` renderiza corretamente; alguém segue as instruções e roda `run --source pncp` (contra mock local ou fixtures) sem erros.
+
+---
+
+## 4. Resumo da Fila Fase 2
 
 | ID | Tarefa | Dono | Dias | Depende de |
 |---|---|---|---|---|
-| T-01 | Bootstrap e versões | Júnior | 1 | — |
-| T-02 | Config + hash | Júnior | 1 | T-01 |
-| T-03 | Logging JSON | Júnior | 1 | T-01 |
-| T-04 | CLI + init-db | Júnior | 1 | T-02, T-03 |
-| T-05 | Pydantic + hash canônico | Pleno | 2 | T-01 |
-| T-06 | SQLite + migração + lock | Pleno | 2 | T-05 |
-| T-07 | Adaptador mock | Pleno | 2 | T-08 |
-| T-08 | Mock server + fixtures | Júnior | 2 | T-01 |
-| T-09 | Pipeline + upsert | Pleno | 2 | T-05, T-06, T-07 |
-| T-10 | Gate de remoções | Pleno | 1 | T-05 |
-| T-11 | Remoção + histórico | Pleno | 1 | T-06, T-10 |
-| T-12 | Testes unitários | Júnior | 1 | T-04, T-07 |
-| T-13 | E2E CA-01..CA-07 | Pleno | 2 | T-08, T-09, T-11 |
-| T-14 | Operação + README | Júnior | 1 | T-13 |
-| T-15 | Verify + revisão | Pleno | 1 | T-13 |
+| T-16 | Fixtures PNCP | Júnior | 1 | Spec aprovada |
+| T-17 | AppSec: trusted_schema verify | Júnior | 1 | T-16 (paralelo) |
+| T-18 | AppSec: Content-Length mock | Júnior | 1 | T-16 (paralelo) |
+| T-19 | PNCPAdapter (núcleo) | Pleno | 3 | T-16 |
+| T-20 | Registry + Config | Pleno | 1 | T-19 |
+| T-21 | Testes Unit/Int PNCP | Júnior | 2 | T-19 |
+| T-22 | Testes E2E PNCP | Pleno | 1 | T-21 |
+| T-23 | README + Doc PNCP | Júnior | 1 | T-22 (paralelo pós T-20) |
 
-**Esforço:** 12 dias de Pleno + 6 dias de Júnior, ~2 semanas com as duas pessoas em paralelo.
+**Esforço Fase 2:** 4 dias Pleno + 5 dias Júnior ≈ **1.5 semanas** com paralelismo.
 
 ---
 
-## 5. Definição de pronto (vale para toda tarefa)
+## 5. Definição de Pronto (Vale para Toda Tarefa Fase 2)
 
-1. Código em `src/extrator/` conforme a árvore aprovada; nada fora dela.
-2. `pytest -q` verde; nenhum teste depende de `data/` ou de porta fixa.
+1. Código em `src/extrator/` conforme árvore aprovada; nada fora dela.
+2. `pytest -q` verde; nenhum teste depende de `data/` ou de internet real.
 3. Nenhum `DELETE` em `edital`; nenhuma remoção sem gate aberto.
 4. Logs em JSON válido, sem HTML bruto e sem segredo.
 5. Tipo/contrato documentado na docstring quando a assinatura não for óbvia.
-6. Revisão do Pleno antes de merge; Júnior não altera `engine/` nem `db.py`.
-
-## 6. Fora de escopo da Fase 3
-
-Adaptadores de portais reais, API REST, GUI, autenticação, Docker, banco diferente de SQLite, agendamento distribuído. Qualquer um exige novo PRD/arquitetura.
+6. Revisão do Pleno antes de merge; Júnior não altera `engine/` nem `db.py` nem `adapters/pncp.py`.
 
 ---
 
-**Próximo passo:** validação do usuário sobre `02-ARQUITETURA.md` e `schema.sql`. Somente após o aceite a fila acima é liberada para codificação.
+## 6. Fora de Escopo da Fase 2
+
+- Agendamento automático de janelas de data (o CLI recebe datas fixas do config; evolução futura)
+- Enriquecimento via endpoint de detalhe `/contratacoes/{numeroControlePNCP}`
+- Cache local de respostas PNCP (além do rate limit)
+- Métricas/Prometheus/Observabilidade além dos logs JSON atuais
+- Qualquer alteração no esquema do banco (`schema.sql` permanece estável)
+
+---
+
+**Próximo passo:** Validação do usuário (CTO) sobre `docs/05-PNCP-ADAPTER-SPEC.md` e este `docs/03-PLANO-TAREFAS.md` atualizado. Somente após o aceite a fila acima é liberada para codificação.

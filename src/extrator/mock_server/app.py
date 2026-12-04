@@ -210,6 +210,9 @@ class MockRequestHandler(BaseHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", "0"))
+            if length > 65536:
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "payload too large"})
+                return
             raw = self.rfile.read(length) if length > 0 else b""
             body = json.loads(raw.decode("utf-8")) if raw else None
         except (ValueError, UnicodeDecodeError, json.JSONDecodeError):

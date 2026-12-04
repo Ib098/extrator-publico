@@ -154,7 +154,7 @@ def test_registro_invalido_do_v3_chega_cru_e_e_rejeitado_pelo_modelo(
 
 
 def test_registry_tem_apenas_o_mock_e_instancia_por_nome() -> None:
-    assert set(ADAPTERS) == {"mock-portal"}
+    assert set(ADAPTERS) == {"mock-portal", "pncp"}
 
     adapter = get_adapter("mock-portal", base_url="http://127.0.0.1:9999")
     try:

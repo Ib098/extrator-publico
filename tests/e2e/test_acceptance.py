@@ -472,13 +472,14 @@ def test_ca06_logs_sao_json_com_ts_e_event(conn, adapter, server, json_logger) -
 
 
 def test_ca07_registry_apenas_mock_e_motor_nao_importa_adaptador() -> None:
-    assert set(ADAPTERS) == {"mock-portal"}
+    assert set(ADAPTERS) == {"mock-portal", "pncp"}
 
     engine_dir = PROJECT_ROOT / "src" / "extrator" / "engine"
     for path in sorted(engine_dir.glob("*.py")):
         texto = path.read_text(encoding="utf-8")
         assert "mock_portal" not in texto, f"{path.name} importa/referencia mock_portal"
         assert "mock_server" not in texto, f"{path.name} importa/referencia mock_server"
+        assert "pncp" not in texto, f"{path.name} importa/referencia pncp"
 
 
 # ---------------------------------------------------------------------------

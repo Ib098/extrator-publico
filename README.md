@@ -2,8 +2,8 @@
 
 Motor local, agendável, para extrair dados tabulares paginados de portais
 públicos, validar cada registro com Pydantic e persistir de forma incremental
-em SQLite (WAL). A fonte é plugável por adaptadores; o único adaptador desta
-fase aponta para um servidor HTML local de teste.
+em SQLite (WAL). A fonte é plugável por adaptadores: conta com `mock-portal`
+(servidor HTML local de teste) e `pncp` (API pública de consultas do PNCP).
 
 - **Inserções:** só quando a identidade `(source_id, natural_key)` ainda não existe.
 - **Alterações:** detectadas por SHA-256 do conteúdo canônico, atualizando a mesma linha.
@@ -112,6 +112,10 @@ backup_count = 5
 [adapters.mock_portal]
 source_id = "mock-portal"
 base_url = "http://127.0.0.1:8765"
+
+[adapters.pncp]
+source_id = "pncp"
+base_url = "https://pncp.gov.br/api/consulta/v1"
 ```
 
 - `max_retries = 2` significa até 3 tentativas por página.
@@ -180,10 +184,25 @@ listagem.
 
 ## 6. Executar uma coleta
 
+### 6.1 Fonte local (`mock-portal`)
+
 Com o mock no ar, em outro terminal:
 
 ```bash
 python -m extrator run --source mock-portal --db data/extrator.db
+```
+
+### 6.2 Fonte PNCP (`pncp`)
+
+O adaptador `PNCPAdapter` (`src/extrator/adapters/pncp.py`) está registrado sob
+a chave `"pncp"` em `ADAPTERS` (`src/extrator/adapters/__init__.py`) e lê o
+bloco `[adapters.pncp]` de `config/settings.toml`. Ele consome o endpoint
+`/api/consulta/v1/contratacoes/publicacao` com paginação por `numeroPagina` /
+`totalPaginas` / `paginasRestantes`, rate limiting conservador, timeout e
+retentativas com backoff exponencial, mapeando os itens para `EditalRecord`.
+
+```bash
+python -m extrator run --source pncp --db data/extrator.db
 ```
 
 Opcionalmente informe a config: `--config config/settings.toml`.
@@ -398,13 +417,13 @@ tanto com `.venv` quanto com o modo `PYTHONPATH` da seção 2.2. Se alterar
 ## 13. Testes
 
 ```bash
-pytest tests/unit tests/integration   # testes de apoio
-pytest                                # suíte completa, incluindo E2E
+.venv/bin/pytest -v                   # suíte completa (unit, integration e E2E)
+pytest tests/unit tests/integration   # testes unitários e de integração
 pytest --cov=src/extrator             # cobertura
 ```
 
-Os testes usam `tmp_path` e mock em porta efêmera; não tocam `data/` nem
-`logs/` reais.
+Os testes usam `tmp_path`, fixtures offline em `tests/fixtures/pncp/` (sem
+acesso à internet) e mock em porta efêmera; não tocam `data/` nem `logs/` reais.
 
 ---
 
@@ -420,7 +439,7 @@ src/extrator/
   logging_setup.py            JSON logs rotativos
   models.py, canonical.py     validação e hash SHA-256
   db.py, migrations/          SQLite, WAL, transações e schema
-  adapters/                   contrato e adaptador mock
+  adapters/                   contrato e adaptadores (mock_portal.py, pncp.py)
   engine/                     ingestão, persistência, gate e remoções
   mock_server/                servidor HTML de teste e datasets v1..v4
 tests/                        unit, integration e e2e
@@ -450,5 +469,16 @@ python -m extrator --help
 python -m extrator init-db --db data/extrator.db
 python -m extrator mock --dataset v1
 python -m extrator run --source mock-portal --db data/extrator.db
+python -m extrator run --source pncp --db data/extrator.db
 python -m extrator verify --db data/extrator.db
+.venv/bin/pytest -v
 ```
+
+---
+
+## 17. Nota de desenvolvimento
+
+Este projeto foi desenvolvido com auxílio de agentes de IA aliado aos
+fundamentos de engenharia de software e estruturas de dados, mantendo contratos
+explícitos, validação estrita de entrada, persistência transacional em SQLite
+WAL e suíte automatizada de testes offline.

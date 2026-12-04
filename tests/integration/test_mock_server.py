@@ -156,6 +156,16 @@ def test_admin_dataset_errors(mock_server: MockServer, base_url: str) -> None:
     assert payload == {"error": "not_found"}
 
 
+def test_admin_dataset_payload_too_large_returns_413(
+    mock_server: MockServer, base_url: str
+) -> None:
+    status, payload = _json(
+        f"{base_url}/__admin/dataset", method="POST", body=b"x" * 65537
+    )
+    assert status == 413
+    assert payload == {"error": "payload too large"}
+
+
 def test_failure_injection_500_and_malformed(mock_server: MockServer, base_url: str) -> None:
 
     status, payload = _json(f"{base_url}/editais?page=1&fail=500")

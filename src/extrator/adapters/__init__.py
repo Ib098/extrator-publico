@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from .base import Adapter, PageResult
 from .mock_portal import MockPortalAdapter
+from .pncp import PNCPAdapter
 from ..errors import ConfigError
 
-__all__ = ["ADAPTERS", "Adapter", "PageResult", "get_adapter"]
+__all__ = ["ADAPTERS", "Adapter", "MockPortalAdapter", "PNCPAdapter", "PageResult", "get_adapter"]
 
-ADAPTERS: dict[str, type[MockPortalAdapter]] = {
+ADAPTERS: dict[str, type[Adapter]] = {
     "mock-portal": MockPortalAdapter,
+    "pncp": PNCPAdapter,
 }
 
 

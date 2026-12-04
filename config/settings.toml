@@ -24,3 +24,7 @@ backup_count = 5
 [adapters.mock_portal]
 source_id = "mock-portal"
 base_url = "http://127.0.0.1:8765"
+
+[adapters.pncp]
+source_id = "pncp"
+base_url = "https://pncp.gov.br/api/consulta/v1"

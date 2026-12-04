@@ -1,0 +1,45 @@
+{
+  "data": [
+    {
+      "numeroControlePNCP": "ED-2026-0033",
+      "objetoCompra": "Aquisição de equipamentos",
+      "orgaoEntidade": {
+        "razaoSocial": "Ministério da Fazenda"
+      },
+      "modalidadeNome": "Pregão Eletrônico",
+      "dataPublicacaoPncp": "20260401",
+      "valorTotalEstimado": null,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0033"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0034",
+      "objetoCompra": "Licitação de serviços",
+      "orgaoEntidade": {
+        "razaoSocial": "Ministério da Saúde"
+      },
+      "modalidadeNome": "Concorrência",
+      "dataPublicacaoPncp": null,
+      "valorTotalEstimado": 250000.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "/edital/0034"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0035",
+      "objetoCompra": "Compra de materiais",
+      "orgaoEntidade": {
+        "razaoSocial": "Tribunal de Justiça SP"
+      },
+      "modalidadeNome": "Dispensa",
+      "dataPublicacaoPncp": "20260403",
+      "valorTotalEstimado": 15000.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": ""
+    }
+  ],
+  "paginacao": {
+    "numeroPagina": 1,
+    "totalPaginas": 1,
+    "paginasRestantes": 0
+  }
+}

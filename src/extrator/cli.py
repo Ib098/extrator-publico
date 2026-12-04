@@ -361,6 +361,7 @@ def verify_db(db_path: str | Path, source: str | None = None) -> dict[str, Any]:
     connection.row_factory = sqlite3.Row
     try:
         connection.execute("PRAGMA query_only = ON")
+        connection.execute("PRAGMA trusted_schema = OFF")
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA busy_timeout = 5000")
 

@@ -1,20 +1,19 @@
-# docs/03-QA-REPORT.md — Relatório de Auditoria de QA (Fase 4)
+# docs/03-QA-REPORT.md — Relatório de Auditoria de QA (Fase 4 / Fase 2 PNCP & Segurança)
 
 **Projeto:** `extrator-publico`  
-**Diretório auditado:** `~/OpenBot/Shared/extrator-publico`  
-**Referências:** `docs/01-PRD.md`, `docs/02-ARQUITETURA.md`, `docs/schema.sql`  
+**Diretório auditado:** `/var/lib/openbot/OpenBot/Shared/extrator-publico`  
+**Referências:** `docs/01-PRD.md`, `docs/02-ARQUITETURA.md`, `docs/schema.sql`, `docs/05-PNCP-ADAPTER-SPEC.md`  
 **Veredito:** **APROVADO**
 
 ---
 
 ## 1. Resumo Executivo
 
-- **Suíte automatizada (`.venv/bin/python -m pytest -q`):** **201 testes coletados e aprovados** (`[100%]`, exit code `0`).
-- **Critérios de Aceite (CA-01 a CA-07):** todos aderentes e validados em execução E2E real e nos testes automatizados.
-- **Requisitos Funcionais (RF-01 a RF-10):** todos atendidos sem itens fora de escopo.
-- **Diretrizes Obrigatórias (1, 2 e 3):** todas cumpridas e protegidas tanto na camada de motor quanto por `CHECK` constraints e `TRIGGER`s no SQLite.
-- **CLI e Operação:** exit codes `0`, `3`, `4` e `5` validados em terminal real; `verify` validado em banco íntegro (`ok: true`, exit `0`) e em cenários de anomalia (fonte ausente e `run` presa em `running`, ambos `ok: false`, exit `5`); `./scripts/run_local.sh` validado em execuções repetidas e transição de datasets (`v1 -> v1 -> v2 -> v1`).
-- **Higiene do workspace:** nenhum código de produção foi alterado; diretórios `data/` e `logs/` permaneceram vazios após a auditoria (todas as execuções usaram `/tmp/qa_*` com limpeza automática).
+- **Suíte automatizada (`.venv/bin/pytest -v`):** **214 testes coletados e aprovados** (`100%`, exit code `0`, `26.91s`), incluindo os 201 testes da Fase 1, os 12 novos testes offline do adaptador `pncp` (9 unitários em `tests/unit/test_pncp_adapter.py` e 3 de integração em `tests/integration/test_pncp_adapter.py`) e o teste de regressão de `T-18` (`test_admin_dataset_payload_too_large_returns_413` em `tests/integration/test_mock_server.py`).
+- **T-17 (`PRAGMA trusted_schema = OFF` em `verify_db`):** **APROVADO** — confirmado em `src/extrator/cli.py:364` e validado em execução real sobre banco SQLite temporário (`PRAGMA trusted_schema` retorna `0`, `verify_db` retorna `ok: True`).
+- **T-18 (Teto de 64 KB / `65536` bytes em `POST /__admin/dataset`):** **APROVADO (após correção e revalidação)** — `src/extrator/mock_server/app.py:214` corrigido para `HTTPStatus.REQUEST_ENTITY_TOO_LARGE` (`413`). Revalidado em servidor mock real: payloads de até `65536` bytes retornam HTTP `200`, e `65537` bytes retornam HTTP `413` (`{"error": "payload too large"}`) sem queda de conexão.
+- **Adaptador `pncp` (`src/extrator/adapters/pncp.py`, `src/extrator/adapters/__init__.py`, `config/settings.toml`):** **APROVADO (escopo offline)** — registro em `ADAPTERS` (`['mock-portal', 'pncp']`), configuração `[adapters.pncp]` e resolução via `_adapter_entry` / `get_adapter("pncp")` validados; 9 testes unitários e 3 de integração offline verdes.
+- **Higiene do workspace:** nenhum código de produção foi alterado por QA; diretórios `data/` e `logs/` permanecem limpos (vazios).
 
 ---
 
@@ -120,10 +119,36 @@ Verificadas **49 linhas** no arquivo `.jsonl` gerado durante a bateria de testes
 
 ---
 
-## 5. Achados e Parecer Final
+## 5. Validação da Fase 2 (T-17, T-18 e Adaptador `pncp`)
 
-- **Defeitos Críticos / Altos encontrados:** `0`
+### 5.1 Suíte Automatizada Completa (`.venv/bin/pytest -v`)
+
+- **Resultado:** `214 passed in 26.91s` (exit code `0`).
+- **Unitários `pncp` (`tests/unit/test_pncp_adapter.py`, 9 testes):** mapeamento de campos, modalidades, valores/datas/URL nulos, página vazia, HTTP `400` sem retry, HTTP `429` com `Retry-After` (3 tentativas), HTTP `500` (3 tentativas) e JSON inválido (`ParseError`).
+- **Integração `pncp` (`tests/integration/test_pncp_adapter.py`, 3 testes):** paginação completa de 3 páginas (`32` editais), idempotência em SQLite WAL na reexecução e deduplicação por `numeroControlePNCP`.
+- **Regressão `T-18` (`tests/integration/test_mock_server.py::test_admin_dataset_payload_too_large_returns_413`):** validando HTTP `413` para `Content-Length > 65536`.
+- **Registro e Configuração:** `ADAPTERS` contém `['mock-portal', 'pncp']`; `config/settings.toml` define `[adapters.pncp]` (`source_id = "pncp"`, `base_url = "https://pncp.gov.br/api/consulta/v1"`); `get_adapter("pncp", ...)` instancia `PNCPAdapter` sem erros.
+
+### 5.2 Validação T-17 (`PRAGMA trusted_schema = OFF` em `verify_db`)
+
+- **Arquivo:** `src/extrator/cli.py:364` (`connection.execute("PRAGMA trusted_schema = OFF")` após `PRAGMA query_only = ON`).
+- **Evidência real:** execução de `verify_db` sobre banco temporário criado por `init_db` confirmou `PRAGMA trusted_schema` = `0` (`OFF`) na conexão e retorno `ok: True`. **Status: Aprovado.**
+
+### 5.3 Validação T-18 (Teto de 64 KB em `POST /__admin/dataset`) — REVALIDADO E APROVADO
+
+- **Arquivo/Endpoint:** `src/extrator/mock_server/app.py:213-215` — `POST /__admin/dataset`
+- **Histórico:** Na primeira auditoria, `src/extrator/mock_server/app.py:214` usava `HTTPStatus.PAYLOAD_TOO_LARGE` (inexistente no Python 3.12), causando `AttributeError` e `RemoteDisconnected`. Após correção para `HTTPStatus.REQUEST_ENTITY_TOO_LARGE` (`413`), o comportamento foi revalidado:
+  - Payload JSON válido padrão (`dataset: v1`): HTTP `200`.
+  - Payload exatamente no limite (`65536` bytes): HTTP `200`.
+  - Payload acima do limite (`65537` bytes): HTTP `413` com corpo `{"error": "payload too large"}` (sem queda de conexão).
+- **Status: Aprovado.**
+
+---
+
+## 6. Achados e Parecer Final
+
+- **Defeitos Críticos / Altos encontrados (em aberto):** `0` (o defeito de severidade Alta em `T-18` foi corrigido e revalidado com sucesso).
 - **Defeitos Médios / Baixos encontrados:** `0`
-- **Observação operacional (informativa, sem impacto funcional):** na VM atual, devido à ausência de `python3-venv`/`ensurepip`, as dependências foram instaladas em `.venv/site-packages`, o que já está devidamente tratado em `scripts/run_local.sh` e documentado no `README.md`.
+- **Higiene do workspace:** `data/` e `logs/` verificados e vazios após todas as validações.
 
-**Parecer Final:** **APROVADO** — A entrega atende integralmente aos requisitos do `docs/01-PRD.md`, à especificação de `docs/02-ARQUITETURA.md` e às garantias de `docs/schema.sql`, com 201 testes automatizados verdes e validação end-to-end repetível em terminal.
+**Parecer Final:** **APROVADO** — Todos os 214 testes automatizados (`.venv/bin/pytest -v`), `T-17`, `T-18` (revalidado após correção) e o adaptador `pncp` (escopo offline) foram validados com sucesso, sem erros críticos ou altos em aberto.

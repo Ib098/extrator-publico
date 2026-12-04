@@ -1,0 +1,129 @@
+{
+  "data": [
+    {
+      "numeroControlePNCP": "ED-2026-0011",
+      "objetoCompra": "Aquisição de energia elétrica",
+      "orgaoEntidade": {
+        "razaoSocial": "Empresa Nacional de Energia"
+      },
+      "modalidadeNome": "Pregão Eletrônico",
+      "dataPublicacaoPncp": "20260215",
+      "valorTotalEstimado": 950000.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0011"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0012",
+      "objetoCompra": "Licitação de serviços de TI",
+      "orgaoEntidade": {
+        "razaoSocial": "Ministério da Fazenda"
+      },
+      "modalidadeNome": "Concorrência",
+      "dataPublicacaoPncp": "20260216",
+      "valorTotalEstimado": 375000.00,
+      "situacaoCompraNome": "Vencida",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0012"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0013",
+      "objetoCompra": "Compra de materiais de limpeza",
+      "orgaoEntidade": {
+        "razaoSocial": "Tribunal de Justiça SP"
+      },
+      "modalidadeNome": "Dispensa",
+      "dataPublicacaoPncp": "20260217",
+      "valorTotalEstimado": 52000.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0013"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0014",
+      "objetoCompra": "Aquisição de materiais de construção",
+      "orgaoEntidade": {
+        "razaoSocial": "Prefeitura do Rio de Janeiro"
+      },
+      "modalidadeNome": "Inexigibilidade",
+      "dataPublicacaoPncp": "20260218",
+      "valorTotalEstimado": 185000.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0014"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0015",
+      "objetoCompra": "Contratação de consultoria",
+      "orgaoEntidade": {
+        "razaoSocial": "Ministério da Educação"
+      },
+      "modalidadeNome": "Pregão Presencial",
+      "dataPublicacaoPncp": "20260219",
+      "valorTotalEstimado": 250000.00,
+      "situacaoCompraNome": "Cancelada",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0015"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0016",
+      "objetoCompra": "Licitação de serviços de transporte",
+      "orgaoEntidade": {
+        "razaoSocial": "Ministério dos Transportes"
+      },
+      "modalidadeNome": "Pregão Eletrônico",
+      "dataPublicacaoPncp": "20260220",
+      "valorTotalEstimado": 410000.50,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0016"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0017",
+      "objetoCompra": "Aquisição de equipamentos médicos",
+      "orgaoEntidade": {
+        "razaoSocial": "Secretaria Estadual de Saúde MG"
+      },
+      "modalidadeNome": "Concorrência",
+      "dataPublicacaoPncp": "20260221",
+      "valorTotalEstimado": 720000.00,
+      "situacaoCompraNome": "Vencida",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0017"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0018",
+      "objetoCompra": "Dispensa para jardinagem",
+      "orgaoEntidade": {
+        "razaoSocial": "Tribunal de Justiça RJ"
+      },
+      "modalidadeNome": "Dispensa",
+      "dataPublicacaoPncp": "20260222",
+      "valorTotalEstimado": 15800.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0018"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0019",
+      "objetoCompra": "Aquisição de material de escritório",
+      "orgaoEntidade": {
+        "razaoSocial": "Prefeitura de São Paulo"
+      },
+      "modalidadeNome": "Inexigibilidade",
+      "dataPublicacaoPncp": "20260223",
+      "valorTotalEstimado": 31000.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0019"
+    },
+    {
+      "numeroControlePNCP": "ED-2026-0020",
+      "objetoCompra": "Contratação de serviço de limpeza",
+      "orgaoEntidade": {
+        "razaoSocial": "Ministério da Justiça"
+      },
+      "modalidadeNome": "Pregão Eletrônico",
+      "dataPublicacaoPncp": "20260224",
+      "valorTotalEstimado": 285000.00,
+      "situacaoCompraNome": "Em andamento",
+      "linkSistemaOrigem": "https://pncp.gov.br/edital/0020"
+    }
+  ],
+  "paginacao": {
+    "numeroPagina": 2,
+    "totalPaginas": 3,
+    "paginasRestantes": 1
+  }
+}
