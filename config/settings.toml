@@ -1,0 +1,26 @@
+[app]
+name = "extrator-publico"
+version = "0.1.0"
+timezone = "America/Sao_Paulo"
+
+[database]
+path = "data/extrator.db"
+busy_timeout_ms = 5000
+
+[extractor]
+request_timeout_s = 10
+max_retries = 2                 # 3 tentativas totais
+retry_backoff_s = 0.5
+max_pages = 200
+min_items_for_removal = 1
+removal_max_ratio = 1.0         # 1.0 = desligado
+
+[logging]
+level = "INFO"
+file = "logs/extrator.jsonl"
+max_bytes = 10485760
+backup_count = 5
+
+[adapters.mock_portal]
+source_id = "mock-portal"
+base_url = "http://127.0.0.1:8765"
