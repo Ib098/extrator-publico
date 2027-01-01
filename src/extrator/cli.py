@@ -183,13 +183,23 @@ def cmd_run(args: argparse.Namespace) -> CommandResult:
     db_path = Path(args.db) if args.db else Path(cfg.database.path)
     logger = setup_logging(cfg.logging)
 
+    max_pages = args.max_pages if args.max_pages is not None else cfg.extractor.max_pages
+    timeout_s = (
+        args.timeout if args.timeout is not None else cfg.extractor.request_timeout_s
+    )
+    retry_backoff_s = (
+        args.retry_backoff
+        if args.retry_backoff is not None
+        else cfg.extractor.retry_backoff_s
+    )
+
     adapter = get_adapter(
         entry.source_id,
         source_id=entry.source_id,
         base_url=entry.base_url,
-        timeout_s=cfg.extractor.request_timeout_s,
+        timeout_s=timeout_s,
         max_retries=cfg.extractor.max_retries,
-        retry_backoff_s=cfg.extractor.retry_backoff_s,
+        retry_backoff_s=retry_backoff_s,
     )
     try:
         with acquire_lock(db_path.parent / LOCK_FILE_NAME):
@@ -201,7 +211,7 @@ def cmd_run(args: argparse.Namespace) -> CommandResult:
                 summary = run_ingestion(
                     connection,
                     adapter,
-                    max_pages=cfg.extractor.max_pages,
+                    max_pages=max_pages,
                     config_hash=config_hash(cfg),
                     app_version=cfg.app.version,
                     logger=logger,
@@ -483,6 +493,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--config",
         default=str(DEFAULT_CONFIG_PATH),
         help="arquivo TOML de configuracao",
+    )
+    run_parser.add_argument(
+        "--max-pages",
+        type=int,
+        default=None,
+        help="sobrescreve max_pages da configuracao",
+    )
+    run_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        help="sobrescreve request_timeout_s (segundos) da configuracao",
+    )
+    run_parser.add_argument(
+        "--retry-backoff",
+        type=float,
+        default=None,
+        help="sobrescreve retry_backoff_s (segundos) da configuracao",
     )
     run_parser.set_defaults(handler=cmd_run)
 

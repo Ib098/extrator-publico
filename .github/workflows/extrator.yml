@@ -48,7 +48,7 @@ jobs:
       - name: Executar coleta no PNCP
         run: |
           set +e
-          python -m extrator run --source pncp --db data/extrator.db
+          python -m extrator run --source pncp --db data/extrator.db --max-pages 6 --timeout 30 --retry-backoff 2.0
           rc=$?
           set -e
           if [ "$rc" -eq 0 ]; then
