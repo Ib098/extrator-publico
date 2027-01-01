@@ -76,6 +76,7 @@ def _content_values(record: EditalRecord, new_hash: str) -> dict[str, Any]:
         "url_detalhe": (
             str(record.url_detalhe) if record.url_detalhe is not None else None
         ),
+        "uf": record.uf,
         "content_hash": new_hash,
     }
 
@@ -159,10 +160,10 @@ def persist_record(
             INSERT INTO edital
                 (source_id, natural_key, titulo, orgao, modalidade,
                  data_publicacao, data_encerramento, valor_estimado_cents,
-                 situacao, url_detalhe, content_hash, status,
+                 situacao, url_detalhe, uf, content_hash, status,
                  first_seen_at, first_seen_run_id,
                  last_seen_at, last_seen_run_id, updated_at, row_version)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active',
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active',
                     ?, ?, ?, ?, ?, 1)
             """,
             (
@@ -176,6 +177,7 @@ def persist_record(
                 content["valor_estimado_cents"],
                 content["situacao"],
                 content["url_detalhe"],
+                content["uf"],
                 new_hash,
                 timestamp,
                 run_id,
@@ -210,7 +212,7 @@ def persist_record(
                SET titulo = ?, orgao = ?, modalidade = ?,
                    data_publicacao = ?, data_encerramento = ?,
                    valor_estimado_cents = ?, situacao = ?, url_detalhe = ?,
-                   content_hash = ?, status = 'active',
+                   uf = ?, content_hash = ?, status = 'active',
                    removed_at = NULL, removed_run_id = NULL,
                    last_seen_at = ?, last_seen_run_id = ?,
                    updated_at = ?, row_version = row_version + 1
@@ -225,6 +227,7 @@ def persist_record(
                 content["valor_estimado_cents"],
                 content["situacao"],
                 content["url_detalhe"],
+                content["uf"],
                 new_hash,
                 timestamp,
                 run_id,
@@ -251,7 +254,7 @@ def persist_record(
                SET titulo = ?, orgao = ?, modalidade = ?,
                    data_publicacao = ?, data_encerramento = ?,
                    valor_estimado_cents = ?, situacao = ?, url_detalhe = ?,
-                   content_hash = ?, status = 'active',
+                   uf = ?, content_hash = ?, status = 'active',
                    removed_at = NULL, removed_run_id = NULL,
                    last_seen_at = ?, last_seen_run_id = ?,
                    updated_at = ?, row_version = row_version + 1
@@ -266,6 +269,7 @@ def persist_record(
                 content["valor_estimado_cents"],
                 content["situacao"],
                 content["url_detalhe"],
+                content["uf"],
                 new_hash,
                 timestamp,
                 run_id,
@@ -286,8 +290,14 @@ def persist_record(
         return PersistOutcome("updated", edital_id, old_hash, new_hash, changed)
 
     # Hash igual: apenas prova de vida; sem histórico e sem row_version.
-    conn.execute(
-        "UPDATE edital SET last_seen_at = ?, last_seen_run_id = ? WHERE id = ?",
-        (timestamp, run_id, edital_id),
-    )
+    if content["uf"] is not None and row["uf"] is None:
+        conn.execute(
+            "UPDATE edital SET last_seen_at = ?, last_seen_run_id = ?, uf = ? WHERE id = ?",
+            (timestamp, run_id, content["uf"], edital_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE edital SET last_seen_at = ?, last_seen_run_id = ? WHERE id = ?",
+            (timestamp, run_id, edital_id),
+        )
     return PersistOutcome("unchanged", edital_id, old_hash, new_hash, [])

@@ -32,6 +32,7 @@ from .engine.removal import (
     count_removal_candidates,
 )
 from .errors import GateError, LockHeldError, ParseError, SourceUnavailableError
+from .exporter import export_to_json
 from .logging_setup import setup_logging
 from .mock_server.app import DEFAULT_DATASET, DEFAULT_HOST, DEFAULT_PORT, serve
 
@@ -430,6 +431,22 @@ def cmd_verify(args: argparse.Namespace) -> CommandResult:
 
 
 # ---------------------------------------------------------------------------
+# export (somente leitura)
+# ---------------------------------------------------------------------------
+
+
+def cmd_export(args: argparse.Namespace) -> dict[str, Any]:
+    """Exporta registros do SQLite para JSON estático (contrato v1)."""
+
+    return export_to_json(
+        args.db,
+        args.output,
+        source=args.source,
+        pretty=args.pretty,
+    )
+
+
+# ---------------------------------------------------------------------------
 # mock
 # ---------------------------------------------------------------------------
 
@@ -480,6 +497,17 @@ def build_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument("--db", required=True, help="caminho do banco SQLite")
     verify_parser.add_argument("--source", default=None, help="filtra por fonte")
     verify_parser.set_defaults(handler=cmd_verify)
+
+    export_parser = subparsers.add_parser(
+        "export", help="exporta editais do banco para JSON estatico"
+    )
+    export_parser.add_argument("--db", required=True, help="caminho do banco SQLite")
+    export_parser.add_argument("--output", required=True, help="arquivo JSON de saida")
+    export_parser.add_argument("--source", default=None, help="filtra por fonte")
+    export_parser.add_argument(
+        "--pretty", action="store_true", help="formata JSON com indentacao"
+    )
+    export_parser.set_defaults(handler=cmd_export)
 
     return parser
 

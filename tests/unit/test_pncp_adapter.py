@@ -112,6 +112,36 @@ def test_modalidades_variadas_fixture() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Pregão - Eletrônico", "PREGAO_ELETRONICO"),
+        ("Pregão – Eletrônico", "PREGAO_ELETRONICO"),
+        ("Pregão Eletrônico", "PREGAO_ELETRONICO"),
+        ("  pregão   eletronico ", "PREGAO_ELETRONICO"),
+        ("Pregão Presencial", "PREGAO_ELETRONICO"),
+        ("PREGAO_ELETRONICO", "PREGAO_ELETRONICO"),
+        ("Concorrência", "CONCORRENCIA"),
+        ("Concorrência - Eletrônica", "CONCORRENCIA"),
+        ("Concorrência - Presencial", "CONCORRENCIA"),
+        ("CONCORRENCIA", "CONCORRENCIA"),
+        ("Dispensa", "DISPENSA"),
+        ("Dispensa de Licitação", "DISPENSA"),
+        ("DISPENSA", "DISPENSA"),
+        ("Inexigibilidade", "INEXIGIBILIDADE"),
+        ("Inexigibilidade de Licitação", "INEXIGIBILIDADE"),
+        ("INEXIGIBILIDADE", "INEXIGIBILIDADE"),
+    ],
+)
+def test_translate_modalidade_pncp_variacoes_reais(raw: str, expected: str) -> None:
+    assert _translate_modalidade_pncp(raw) == expected
+
+
+def test_translate_modalidade_pncp_desconhecida_preservada() -> None:
+    assert _translate_modalidade_pncp("Leilão - Eletrônico") == "Leilão - Eletrônico"
+    assert _translate_modalidade_pncp("Modalidade Inexistente") == "Modalidade Inexistente"
+
+
 def test_modalidades_page_1_mapeadas_corretamente() -> None:
     session = StubSession([make_response(200, load_fixture_bytes("page_1_success.json"))])
     with _adapter(session) as adapter:

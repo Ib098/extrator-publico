@@ -153,6 +153,7 @@ class EditalRecord(BaseModel):
     valor_estimado_cents: int | None = Field(ge=0)
     situacao: str = Field(min_length=2, max_length=40)
     url_detalhe: HttpUrl | None
+    uf: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
 
     @field_validator("natural_key", "titulo", "orgao", "situacao", mode="before")
     @classmethod
@@ -198,6 +199,16 @@ class EditalRecord(BaseModel):
                 f"data inválida: {value!r}; esperado o formato YYYY-MM-DD"
             )
         return parsed
+
+    @field_validator("uf", mode="before")
+    @classmethod
+    def _normalize_uf(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            text = normalize_text(value).upper()
+            return text or None
+        return value
 
     @field_validator("url_detalhe", mode="before")
     @classmethod

@@ -152,3 +152,85 @@ Verificadas **49 linhas** no arquivo `.jsonl` gerado durante a bateria de testes
 - **Higiene do workspace:** `data/` e `logs/` verificados e vazios após todas as validações.
 
 **Parecer Final:** **APROVADO** — Todos os 214 testes automatizados (`.venv/bin/pytest -v`), `T-17`, `T-18` (revalidado após correção) e o adaptador `pncp` (escopo offline) foram validados com sucesso, sem erros críticos ou altos em aberto.
+
+---
+
+## 7. Auditoria Onda 2 / Onda 3 — Exportador Estático, GitHub Actions e GitHub Pages
+
+**Diretório auditado:** `/home/bruno/OpenBotDocker/extrator-publico` (modo estritamente somente leitura no código)  
+**Referência:** `docs/06-GITHUB-PAGES-ACTIONS-SPEC.md`  
+**Ambiente disponível:** Python `3.14.4` (sem `.venv/` nem `pydantic`), Node `v22.24.0`  
+**Veredito da Onda 2:** **APROVADO COM RESSALVAS** (zero defeitos críticos/altos encontrados; pendente apenas execução integral do `pytest -v` em ambiente com Python 3.12 + `.venv`/`pydantic`).
+
+### 7.1 Runtime (Smoke Tests Offline em Diretório Temporário) vs. Inspeção Estática
+
+#### Executado em Runtime (exit code `0`, sem arquivos residuais no repositório)
+
+1. **Migrações `0001_init.sql` + `0002_add_uf.sql` e preservação de `docs/schema.sql`:**
+   - `MIG_0001_MATCHES_SCHEMA_SQL: OK` (comparação byte a byte confirmou preservação de `0001_init.sql` e `docs/schema.sql`).
+   - Aplicação sequencial `0001` → `0002` em SQLite temporário resultou em `schema_version`: `MAX(version) = 2`, `COUNT(*) = 2`, coluna `uf` presente e índice `ix_edital_uf` criado.
+   - `UF_CHECK_CONSTRAINT_3CHARS: OK` (`INSERT` com `uf = 'SPP'` rejeitado com `sqlite3.IntegrityError`).
+2. **Exportador `src/extrator/exporter.py`:**
+   - `EXPORTER_PRAGMAS: query_only=1, trusted_schema=0` e `EXPORTER_QUERY_ONLY: OK` (`INSERT` na conexão de leitura falhou com `sqlite3.OperationalError`).
+   - `ATOMIC_WRITE_NO_TMP: OK` (diretório de saída contém apenas `data.json`, sem `.tmp` residual).
+   - `EXPORT_PAYLOAD_CONTRACT_V1: OK` — derivação correta de `active` (`row_version=1`), `updated` (`row_version=2`), `removed` (`status='removed'`), `summary` (`{"total": 3, "active": 1, "updated": 1, "removed": 1}`), `facets` (`ufs: ["MG", "SP"]`, `modalidades: ["CONCORRENCIA", "DISPENSA", "PREGAO_ELETRONICO"]`, `statuses: ["active", "updated", "removed"]`), `last_run.removal_gate_ok: false` e ordenação determinística (`["K-UPD", "K-ACT", "K-REM"]`).
+   - `SANITIZE_URL_CASES: OK` — rejeitou `javascript:alert(1)`, `data:text/html,x`, `ftp://a/b`, `""`, `"   "` e `None`; preservou `http://` e `https://`.
+3. **Contrato JSON v1 (`exporter.py` ↔ `site/app.js` + `site/index.html`) e smoke test Node:**
+   - Chaves raiz produzidas e consumidas: `['facets', 'generated_at', 'last_run', 'last_updated_at', 'records', 'schema_version', 'source', 'summary']`.
+   - Chaves de `records[]`: `['data_encerramento', 'data_publicacao', 'first_seen_at', 'link_oficial', 'modalidade', 'natural_key', 'objeto', 'orgao', 'removed_at', 'row_version', 'situacao', 'status', 'uf', 'updated_at', 'valor_estimado', 'valor_estimado_cents']`.
+   - Smoke test de `site/app.js` em Node `v22.24.0` (com DOM simulado) consumindo `data.json` real gerado pelo `exporter.py`:
+     - `NODE_INITIAL_LOAD: OK Última atualização: 30/12/2026 09:00 (Horário de Brasília)` (contagens `3 / 1 / 1 / 1`, banner `removal_gate_ok === false` visível).
+     - `NODE_UF_FACETS_WITH_NULL: OK [ '', 'MG', 'SP', '__NULL__' ]`.
+     - `NODE_KEYWORD_NO_ACCENT: OK` (busca `"aquisicao"` encontrou `"Aquisição de café"`).
+     - `NODE_FILTER_UF_NULL: OK` (opção `__NULL__` filtrou apenas registro sem UF).
+     - `NODE_FILTER_MOD_STATUS: OK` (`DISPENSA` + `updated`).
+     - `NODE_CSV_EXPORT_AND_INJECTION_GUARD: OK` (BOM UTF-8 `\uFEFF`, separador `;`, CRLF, escape de `;` e `"`, prefixo `'` em `=CMD|calc` e `+SUM(A1:A2)`, URL `javascript:` neutralizada).
+4. **Sintaxe Python e Workflow YAML:**
+   - `PYTHON_AST_PARSE_OK: 9 arquivos` (verificação via `ast.parse` em memória com `python3 -B`, sem criar `__pycache__`).
+   - `WORKFLOW_YAML_OK: permissions, concurrency, cron, workflow_dispatch verificados` (`permissions: {contents: read, pages: write, id-token: write}`, `concurrency.cancel-in-progress: false`, `cron: "0 9 * * *"`, `workflow_dispatch`).
+   - `SITE_HTML_CHECKS_OK` (`Painel de Editais Públicos — PNCP`, `<details>...</details>`, `https://github.com/Ib098/extrator-publico`, `rel="noopener noreferrer"`, `Baixar planilha filtrada (.csv)`).
+   - `SITE_JS_STATIC_NO_SINKS_OK` (zero ocorrências de `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval(`, `new Function`).
+
+#### Apenas Inspecionado Estaticamente / Bloqueado
+
+- **`pytest -v` completo (BLOQUEADO neste container):** não há `.venv/` nem `pydantic` instalados em `/usr/bin/python3` (`Python 3.14.4`). **Pendência:** executar `.venv/bin/pytest -v` em ambiente com Python 3.12 e `requirements-dev.txt` (ou CI).
+- **Testes criados/atualizados:**
+  - `tests/unit/test_exporter.py`: cobre banco vazio, derivação `active`/`updated`/`removed`, mapeamento completo de campos, saneamento de URL, filtro `--source`, conexão somente leitura + escrita atômica e parâmetros reais do `PNCPAdapter` (`AAAAMMDD`, `codigoModalidadeContratacao`, `uf`, truncamento `objetoCompra > 300`).
+  - `tests/integration/test_export_cli.py`: cobre ciclo offline `init-db` → `run` (`v1`→`v2`) → `export` (`exit 0`) e erro de banco inexistente (`exit 5`).
+  - `tests/unit/test_cli.py` e `tests/integration/test_db.py`: asserts atualizados para `LATEST_SCHEMA_VERSION`.
+  - `tests/unit/test_pncp_adapter.py`: inspecionado e compatível com as mudanças retrocompatíveis em `src/extrator/adapters/pncp.py` (não asserta o formato antigo de `dataInicial` nem ausência de `codigoModalidadeContratacao`).
+- **Workflow `.github/workflows/extrator.yml`:** restore/save do SQLite via `actions/cache@v4`, `PRAGMA wal_checkpoint(TRUNCATE)`, tratamento `exit 0`/`3` vs `4`/`5` (sem sobrescrever cache/Pages em falha) e deploy via `actions/upload-pages-artifact@v3` + `actions/deploy-pages@v4`.
+- **`.gitignore`:** contém `site/data.json`.
+
+### 7.2 Evidências `Arquivo:Linha` e Observações Menores
+
+- `src/extrator/migrations/0002_add_uf.sql:8-14`: coluna `uf TEXT CHECK (uf IS NULL OR length(uf) = 2)`, índice `ix_edital_uf`, `schema_version = 2`.
+- `src/extrator/models.py:157,199-208`: campo `uf: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")` e validador `_normalize_uf`.
+- `src/extrator/engine/persistence.py:290-296`: backfill seguro de `uf` quando `old_hash == new_hash` e `row["uf"] is None`.
+- `src/extrator/exporter.py:67-70,213-228`: pragmas defensivos (`query_only = ON`, `trusted_schema = OFF`) e escrita atômica (`mkstemp` + `fsync` + `os.replace`).
+- `site/app.js:177-211,531-583`: sanitização CSV (BOM, `;`, proteção Formula Injection) e filtros combinados (keyword normalizada NFD, UF com `__NULL__`, modalidade, status).
+- **Observação menor 1 (não bloqueante):** `src/extrator/adapters/pncp.py:44` ainda referencia `https://github.com/extrator-publico/extrator-publico` no `User-Agent` em vez de `https://github.com/Ib098/extrator-publico`.
+- **Observação menor 2 (não bloqueante):** `tests/integration/test_db.py:63` mantém o nome da função `test_migracao_cria_schema_version_1`, embora valide `LATEST_SCHEMA_VERSION` (`2`).
+- **Pendência de configuração externa:** confirmar `Settings → Pages → Source: GitHub Actions` no repositório `https://github.com/Ib098/extrator-publico`.
+
+### 7.3 Veredito da Onda 2
+
+- **Defeitos Críticos / Altos:** `0`
+- **Defeitos Médios:** `0`
+- **Observações Menores:** `2` (cosméticas, não bloqueantes)
+- **Veredito Final:** **APROVADO COM RESSALVAS** — entregáveis aderentes a `docs/06-GITHUB-PAGES-ACTIONS-SPEC.md` nos smoke tests offline e na inspeção estática; ressalva exclusivamente pela necessidade de executar a suíte completa `.venv/bin/pytest -v` em ambiente com Python 3.12 + `pydantic` e habilitar GitHub Pages via Actions no repositório.
+
+---
+
+## 8. Adendo de Revalidação Pós-Correção (`modalidadeNome` no `PNCPAdapter`)
+
+- **Resultado real reportado pelo usuário (Python 3.12 / `python:3.12-slim`):** `221 passed, 1 failed` em `27.81s`.
+- **Causa raiz da única falha (`tests/unit/test_exporter.py::test_pncp_adapter_api_real_params_uf_raiz_e_titulo_longo`):** `"Pregão - Eletrônico"` não era normalizado para `"PREGAO_ELETRONICO"` antes da validação pelo `EditalRecord`.
+- **Correção inspecionada (modo somente leitura):**
+  - `src/extrator/adapters/pncp.py:50-79`: `_MODALIDADE_SEP_RE` (`r"[\s\-–—_]+"`), `_MODALIDADE_MAP` simplificado para chaves canônicas sem acento/hífen (incluindo `CONCORRENCIA ELETRONICA` e `CONCORRENCIA PRESENCIAL`), `_label()` removendo diacríticos via `NFD` e `_translate_modalidade_pncp()` preservando valores desconhecidos inalterados para rejeição explícita pelo `EditalRecord`.
+  - `tests/unit/test_pncp_adapter.py:114-143`: adicionados testes parametrizados para variações reais e teste garantindo preservação de valores desconhecidos.
+- **Evidências de runtime (offline, em memória, `exit 0`, sem criar `__pycache__`):**
+  - `AST_PARSE_OK: pncp.py e test_pncp_adapter.py`
+  - `MODALIDADE_SMOKE_OK: 18 casos + fixture ['PREGAO_ELETRONICO', 'CONCORRENCIA', 'DISPENSA', 'INEXIGIBILIDADE'] + 4 desconhecidos preservados`
+- **Pendência restante:** reexecutar `pytest -v` em ambiente com Python 3.12 + `requirements-dev.txt` (ex.: Docker `python:3.12-slim`) para confirmar **100% verde (`0 failed`)**.
+- **Veredito da Revalidação:** **APROVADO COM RESSALVAS** — correção pontual validada nos smoke tests offline e na inspeção estática; ressalva apenas pela confirmação final do `pytest -v` completo em Python 3.12.

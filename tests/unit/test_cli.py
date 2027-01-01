@@ -31,12 +31,15 @@ def test_init_db_creates_wal_database(temp_db_path: Path) -> None:
     assert code == 0
     assert db_path.is_file()
     payload = json.loads(out.getvalue())
-    assert payload == {"db": str(db_path), "schema_version": 1}
+    assert payload == {"db": str(db_path), "schema_version": cli.LATEST_SCHEMA_VERSION}
 
     connection = sqlite3.connect(db_path)
     try:
         assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-        assert connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 1
+        assert (
+            connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
+            == cli.LATEST_SCHEMA_VERSION
+        )
         tables = {
             row[0]
             for row in connection.execute(
@@ -56,7 +59,10 @@ def test_init_db_is_idempotent(tmp_path: Path) -> None:
 
     connection = sqlite3.connect(db_path)
     try:
-        assert connection.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 1
+        assert (
+            connection.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0]
+            == cli.LATEST_SCHEMA_VERSION
+        )
     finally:
         connection.close()
 
@@ -132,7 +138,7 @@ def test_verify_empty_initialized_db_returns_ok_true(initialized_db: Path) -> No
     payload = json.loads(out.getvalue())
     assert payload["ok"] is True
     assert payload["integrity_check"] == "ok"
-    assert payload["schema_version"] == 1
+    assert payload["schema_version"] == cli.LATEST_SCHEMA_VERSION
     assert payload["stuck_runs"] == []
     assert all(v == 0 for v in payload["orphans"].values())
 

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none';">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Painel público e estático para consulta, filtro e exportação CSV de editais divulgados no PNCP.">
+  <title>Painel de Editais Públicos — PNCP</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="header-titles">
+        <h1>Painel de Editais Públicos — PNCP</h1>
+        <p class="header-subtitle">
+          Consulta automatizada de contratações e editais divulgados no Portal Nacional de Contratações Públicas.
+        </p>
+      </div>
+      <div class="header-meta">
+        <span class="badge-updated" id="last-updated-badge">
+          Última atualização: carregando…
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div class="notice-banner" id="partial-run-banner" role="status" hidden>
+      Última coleta parcial: o gate de segurança impediu a avaliação de remoções neste ciclo. Os registros vigentes permanecem exibidos.
+    </div>
+
+    <section class="summary-grid" aria-label="Resumo dos editais">
+      <article class="summary-card">
+        <span class="summary-label">Total exibido</span>
+        <strong class="summary-value" id="count-total">—</strong>
+      </article>
+      <article class="summary-card summary-card--active">
+        <span class="summary-label">Ativos</span>
+        <strong class="summary-value" id="count-active">—</strong>
+      </article>
+      <article class="summary-card summary-card--updated">
+        <span class="summary-label">Atualizados</span>
+        <strong class="summary-value" id="count-updated">—</strong>
+      </article>
+      <article class="summary-card summary-card--removed">
+        <span class="summary-label">Removidos</span>
+        <strong class="summary-value" id="count-removed">—</strong>
+      </article>
+    </section>
+
+    <section class="controls-panel" aria-label="Filtros e exportação">
+      <form class="filters-form" id="filters-form" autocomplete="off">
+        <div class="field field--keyword">
+          <label for="filter-keyword">Palavra-chave</label>
+          <input
+            type="search"
+            id="filter-keyword"
+            name="keyword"
+            placeholder="Objeto, órgão, chave PNCP ou situação…"
+            aria-describedby="results-meta"
+          >
+        </div>
+
+        <div class="field">
+          <label for="filter-uf">UF</label>
+          <select id="filter-uf" name="uf">
+            <option value="">Todas</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="filter-modalidade">Modalidade</label>
+          <select id="filter-modalidade" name="modalidade">
+            <option value="">Todas</option>
+            <option value="PREGAO_ELETRONICO">Pregão Eletrônico</option>
+            <option value="CONCORRENCIA">Concorrência</option>
+            <option value="DISPENSA">Dispensa</option>
+            <option value="INEXIGIBILIDADE">Inexigibilidade</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="filter-status">Status</label>
+          <select id="filter-status" name="status">
+            <option value="">Todos</option>
+            <option value="active">Ativo</option>
+            <option value="updated">Atualizado</option>
+            <option value="removed">Removido</option>
+          </select>
+        </div>
+      </form>
+
+      <div class="controls-actions">
+        <p class="results-meta" id="results-meta" aria-live="polite">
+          Carregando editais…
+        </p>
+        <div class="action-buttons">
+          <button type="button" class="btn btn--secondary" id="btn-clear">
+            Limpar filtros
+          </button>
+          <button type="button" class="btn btn--primary" id="btn-export-csv" disabled>
+            Baixar planilha filtrada (.csv)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="results-section" aria-label="Lista de editais">
+      <div class="state-card" id="state-message" role="status">
+        Carregando dados de <code>data.json</code>…
+      </div>
+
+      <div class="table-wrapper" id="table-wrapper" hidden>
+        <table class="editais-table">
+          <thead>
+            <tr>
+              <th scope="col" class="col-uf">UF</th>
+              <th scope="col" class="col-modalidade">Modalidade</th>
+              <th scope="col" class="col-orgao">Órgão</th>
+              <th scope="col" class="col-objeto">Objeto</th>
+              <th scope="col" class="col-valor">Valor</th>
+              <th scope="col" class="col-status">Status</th>
+              <th scope="col" class="col-link">Link oficial</th>
+            </tr>
+          </thead>
+          <tbody id="editais-tbody"></tbody>
+        </table>
+      </div>
+
+      <nav class="pagination" id="pagination" aria-label="Paginação de resultados" hidden>
+        <button type="button" class="btn btn--secondary" id="btn-prev">Anterior</button>
+        <span class="pagination-info" id="pagination-info">Página 1 de 1</span>
+        <button type="button" class="btn btn--secondary" id="btn-next">Próxima</button>
+      </nav>
+    </section>
+
+    <details class="info-details">
+      <summary>Sobre este painel: como funciona, o que significa cada status e limitações</summary>
+      <div class="info-content">
+        <div class="info-block">
+          <h2>O que funciona aqui</h2>
+          <ul>
+            <li>Coleta diária automatizada de editais divulgados na API pública do PNCP.</li>
+            <li>Filtros combinados por palavra-chave (sem diferenciar acentos ou maiúsculas/minúsculas), UF, modalidade e status.</li>
+            <li>Acesso direto ao link oficial do edital no PNCP e download de todos os registros filtrados em planilha <code>.csv</code> compatível com Excel.</li>
+          </ul>
+        </div>
+
+        <div class="info-block">
+          <h2>Significado de cada status</h2>
+          <ul>
+            <li><strong>Ativo</strong> (<code>active</code>): edital vigente sem alterações detectadas desde a primeira coleta.</li>
+            <li><strong>Atualizado</strong> (<code>updated</code>): edital vigente que teve alguma alteração ou retificação identificada após a primeira coleta.</li>
+            <li><strong>Removido</strong> (<code>removed</code>): edital que deixou de aparecer em uma coleta completa com o gate de segurança aberto (preservado no histórico sem exclusão definitiva).</li>
+          </ul>
+        </div>
+
+        <div class="info-block">
+          <h2>Limitações conhecidas</h2>
+          <ul>
+            <li>A atualização é diária (não em tempo real) e depende da disponibilidade da API pública do PNCP.</li>
+            <li>Os dados refletem apenas o recorte temporal e as modalidades consultadas pelo coletor.</li>
+            <li>Se o cache gratuito da automação expirar após mais de 7 dias sem execução, a próxima coleta reinicia a linha de base de comparação para status <em>Atualizado</em> e <em>Removido</em>.</li>
+            <li>Este painel tem caráter meramente informativo: confirme sempre prazos, valores e documentos no link oficial do PNCP.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>Dados públicos coletados do Portal Nacional de Contratações Públicas (PNCP).</span>
+      <a
+        href="https://github.com/Ib098/extrator-publico"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="footer-link"
+      >
+        Código-fonte no GitHub
+      </a>
+    </div>
+  </footer>
+</body>
+</html>

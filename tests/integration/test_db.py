@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from extrator.cli import LATEST_SCHEMA_VERSION
 from extrator.db import (
     acquire_lock,
     apply_migrations,
@@ -60,7 +61,7 @@ def test_busy_timeout_invalido(tmp_path: Path) -> None:
 
 
 def test_migracao_cria_schema_version_1(db: sqlite3.Connection) -> None:
-    assert schema_version(db) == 1
+    assert schema_version(db) == LATEST_SCHEMA_VERSION
 
     tabelas = {
         row[0]
@@ -77,13 +78,19 @@ def test_migracao_cria_schema_version_1(db: sqlite3.Connection) -> None:
         "edital_history",
         "extraction_error",
     } <= tabelas
-    assert db.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 1
+    assert (
+        db.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0]
+        == LATEST_SCHEMA_VERSION
+    )
 
 
 def test_apply_migrations_e_idempotente(db: sqlite3.Connection) -> None:
-    assert apply_migrations(db) == 1
-    assert apply_migrations(db) == 1
-    assert db.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 1
+    assert apply_migrations(db) == LATEST_SCHEMA_VERSION
+    assert apply_migrations(db) == LATEST_SCHEMA_VERSION
+    assert (
+        db.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0]
+        == LATEST_SCHEMA_VERSION
+    )
 
 
 def test_migracao_e_copia_fiel_do_schema_aprovado() -> None:

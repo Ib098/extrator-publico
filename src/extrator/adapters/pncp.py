@@ -8,6 +8,7 @@ retentativas com backoff exponencial.
 
 from __future__ import annotations
 
+import re
 import time
 import unicodedata
 from collections.abc import Mapping
@@ -28,6 +29,17 @@ DEFAULT_SOURCE_ID = "pncp"
 DEFAULT_BASE_URL = "https://pncp.gov.br/api/consulta/v1"
 DEFAULT_PAGE_SIZE = 50
 DEFAULT_RATE_LIMIT_RPS = 1.0
+DEFAULT_LOOKBACK_DAYS = 7
+DEFAULT_CODIGO_MODALIDADE = "6"  # Pregão - Eletrônico (obrigatório na API real do PNCP)
+_MAX_TITULO_LEN = 300
+
+_VALID_UFS: frozenset[str] = frozenset(
+    {
+        "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO",
+        "MA", "MG", "MS", "MT", "PA", "PB", "PE", "PI", "PR",
+        "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
+    }
+)
 
 DEFAULT_HEADERS: dict[str, str] = {
     "User-Agent": "extrator-publico/0.1.0 (+https://github.com/extrator-publico/extrator-publico)",
@@ -35,31 +47,31 @@ DEFAULT_HEADERS: dict[str, str] = {
     "Accept-Encoding": "gzip, deflate",
 }
 
+_MODALIDADE_SEP_RE = re.compile(r"[\s\-–—_]+")
+
 _MODALIDADE_MAP: dict[str, str] = {
-    "PREGAO_ELETRONICO": "PREGAO_ELETRONICO",
     "PREGAO ELETRONICO": "PREGAO_ELETRONICO",
-    "PREGÃO ELETRÔNICO": "PREGAO_ELETRONICO",
-    "PREGÃO ELETRONICO": "PREGAO_ELETRONICO",
     "PREGAO PRESENCIAL": "PREGAO_ELETRONICO",
-    "PREGÃO PRESENCIAL": "PREGAO_ELETRONICO",
     "PREGAO": "PREGAO_ELETRONICO",
-    "PREGÃO": "PREGAO_ELETRONICO",
     "CONCORRENCIA": "CONCORRENCIA",
-    "CONCORRÊNCIA": "CONCORRENCIA",
+    "CONCORRENCIA ELETRONICA": "CONCORRENCIA",
+    "CONCORRENCIA PRESENCIAL": "CONCORRENCIA",
     "DISPENSA": "DISPENSA",
     "DISPENSA DE LICITACAO": "DISPENSA",
-    "DISPENSA DE LICITAÇÃO": "DISPENSA",
     "INEXIGIBILIDADE": "INEXIGIBILIDADE",
     "INEXIGIBILIDADE DE LICITACAO": "INEXIGIBILIDADE",
-    "INEXIGIBILIDADE DE LICITAÇÃO": "INEXIGIBILIDADE",
 }
 
 
 def _label(value: str) -> str:
-    """Normaliza rótulo para comparação case/accent-insensitive."""
+    """Normaliza rótulo removendo acentos, hífens/underscores e caixa."""
 
-    text = unicodedata.normalize("NFC", value).strip().upper()
-    return " ".join(text.split())
+    decomposed = unicodedata.normalize("NFD", value)
+    without_accents = "".join(
+        ch for ch in decomposed if unicodedata.category(ch) != "Mn"
+    )
+    cleaned = _MODALIDADE_SEP_RE.sub(" ", without_accents).strip().upper()
+    return cleaned
 
 
 def _translate_modalidade_pncp(value: str) -> str:
@@ -82,6 +94,40 @@ def _parse_pncp_date(value: Any) -> str | None:
     if len(text) >= 10 and text[4] == "-" and text[7] == "-":
         return text[:10]
     return text
+
+
+def _format_pncp_query_date(value: str) -> str:
+    """Formata data ``YYYY-MM-DD`` ou ``AAAAMMDD`` para ``AAAAMMDD`` (API real PNCP)."""
+
+    text = value.strip()
+    if len(text) == 8 and text.isdigit():
+        return text
+    if len(text) >= 10 and text[4] == "-" and text[7] == "-":
+        compact = f"{text[:4]}{text[5:7]}{text[8:10]}"
+        if compact.isdigit():
+            return compact
+    return text
+
+
+def _extract_uf(raw: Mapping[str, Any]) -> str | None:
+    """Extrai e valida a sigla UF de ``unidadeOrgao.ufSigla`` ou ``unidadeOrgao.uf``."""
+
+    unidade = raw.get("unidadeOrgao")
+    if isinstance(unidade, Mapping):
+        candidate = unidade.get("ufSigla") or unidade.get("uf")
+        if isinstance(candidate, str):
+            sigla = candidate.strip().upper()
+            if sigla in _VALID_UFS:
+                return sigla
+    return None
+
+
+def _truncate_titulo(text: str) -> str:
+    """Preserva textos <= 300 chars e trunca de forma segura textos maiores."""
+
+    if len(text) <= _MAX_TITULO_LEN:
+        return text
+    return text[: _MAX_TITULO_LEN - 1].rstrip() + "…"
 
 
 def _parse_pncp_cents(value: Any) -> int | str | None:
@@ -164,13 +210,15 @@ class PNCPAdapter:
 
         today = date.today()
         self.data_final = data_final or today.isoformat()
-        self.data_inicial = data_inicial or (today - timedelta(days=30)).isoformat()
+        self.data_inicial = data_inicial or (
+            today - timedelta(days=DEFAULT_LOOKBACK_DAYS)
+        ).isoformat()
         self.uf = uf.strip().upper() if uf and uf.strip() else None
-        self.codigo_modalidade = (
-            str(codigo_modalidade).strip()
-            if codigo_modalidade is not None and str(codigo_modalidade).strip()
-            else None
-        )
+        if codigo_modalidade is None:
+            self.codigo_modalidade: str | None = DEFAULT_CODIGO_MODALIDADE
+        else:
+            cleaned = str(codigo_modalidade).strip()
+            self.codigo_modalidade = cleaned or None
         self.orgao_entidade = (
             orgao_entidade.strip() if orgao_entidade and orgao_entidade.strip() else None
         )
@@ -293,15 +341,15 @@ class PNCPAdapter:
 
     def _build_params(self, page_number: int) -> dict[str, str]:
         params: dict[str, str] = {
-            "dataInicial": self.data_inicial,
-            "dataFinal": self.data_final,
+            "dataInicial": _format_pncp_query_date(self.data_inicial),
+            "dataFinal": _format_pncp_query_date(self.data_final),
             "pagina": str(page_number),
             "tamanhoPagina": str(self.page_size),
         }
         if self.uf:
             params["uf"] = self.uf
         if self.codigo_modalidade:
-            params["codigoModalidade"] = self.codigo_modalidade
+            params["codigoModalidadeContratacao"] = self.codigo_modalidade
         if self.orgao_entidade:
             params["orgaoEntidade"] = self.orgao_entidade
         return params
@@ -331,7 +379,8 @@ class PNCPAdapter:
 
         paginacao = payload.get("paginacao")
         if paginacao is None:
-            paginacao = {}
+            # API real do PNCP expõe totalPaginas/paginasRestantes na raiz do JSON.
+            paginacao = payload
         elif not isinstance(paginacao, Mapping):
             raise ParseError(f"campo 'paginacao' inválido em {response.url}")
 
@@ -385,7 +434,7 @@ class PNCPAdapter:
 
         objeto = raw.get("objetoCompra")
         if objeto is not None and str(objeto).strip():
-            item["titulo"] = str(objeto).strip()
+            item["titulo"] = _truncate_titulo(str(objeto).strip())
 
         orgao_entidade = raw.get("orgaoEntidade")
         if isinstance(orgao_entidade, Mapping):
@@ -414,6 +463,10 @@ class PNCPAdapter:
         item["url_detalhe"] = (
             self._absolute_url(str(raw_url)) if raw_url is not None else None
         )
+
+        uf = _extract_uf(raw)
+        if uf is not None:
+            item["uf"] = uf
 
         return item
 
